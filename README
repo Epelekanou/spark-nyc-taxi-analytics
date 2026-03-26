@@ -1,0 +1,107 @@
+# NYC Yellow Taxi Analytics with Apache Spark
+
+Analysis of 3 million NYC Yellow Taxi trips (January 2023) using Apache Spark and HDFS.
+Data source: [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
+
+## Tech Stack
+
+- Scala 2.13
+- Apache Spark 4.1.1
+- HDFS (Hadoop 3.3.6)
+- Docker + WSL2
+- sbt 1.12.4
+
+## Dataset
+
+- Source: NYC TLC Yellow Taxi Trip Records
+- Period: January 2023
+- Total trips: 3,066,766
+- File format: Parquet (~48MB)
+- Stored in HDFS at `/nyc-taxi/`
+
+## Project Structure
+```
+spark-nyc-taxi-analytics/
+├── src/main/scala/TaxiAnalysis.scala
+├── docker/docker-compose.yml
+├── docker/hadoop.env
+├── build.sbt
+├── project/plugins.sbt
+├── results/
+│   └── charts/
+│       ├── 1_busiest_hours.png
+│       ├── 2_trips_by_day.png
+│       ├── 3_fare_vs_distance.png
+│       ├── 4_tip_by_hour.png
+│       └── 5_payment_types.png
+└── README.md
+```
+
+## How to Run
+
+### 1. Start the cluster
+```bash
+cd docker
+docker-compose up -d
+```
+
+### 2. Upload data to HDFS
+```bash
+docker exec namenode hdfs dfs -mkdir -p /nyc-taxi
+docker cp yellow_tripdata_2023-01.parquet namenode:/tmp/taxi.parquet
+docker exec namenode hdfs dfs -put /tmp/taxi.parquet /nyc-taxi/
+```
+
+### 3. Build and run
+```bash
+sbt assembly
+
+docker cp target/scala-2.13/spark-nyc-taxi-assembly-0.1.0.jar spark-master:/tmp/taxi.jar
+
+docker exec spark-master /opt/spark/bin/spark-submit \
+  --master spark://spark-master:7077 \
+  --class TaxiAnalysis \
+  /tmp/taxi.jar \
+  hdfs://namenode:9000/nyc-taxi/taxi.parquet
+```
+
+## Results
+
+### Busiest Hours of the Day
+![Busiest Hours](results/charts/1_busiest_hours.png)
+Peak demand at **18:00 with 216k trips** — evening rush hour dominates.
+Dead zone between 3-5am with under 20k trips per hour.
+
+### Trips by Day of Week
+![Trips by Day](results/charts/2_trips_by_day.png)
+**Tuesday is the busiest day** (491k trips), surprisingly busier than Friday.
+Weekend trips (Saturday/Sunday) are comparable to weekdays at ~440k trips each.
+
+### Fare Amount vs Trip Distance
+![Fare vs Distance](results/charts/3_fare_vs_distance.png)
+Strong linear relationship: **$3.85/mile + $5.51 base fare**.
+The horizontal line at $70 reveals the **JFK Airport flat-rate fare** — a clear data pattern
+that matches the real NYC taxi policy.
+
+### Average Tip % by Hour
+![Tip by Hour](results/charts/4_tip_by_hour.png)
+Tips are remarkably consistent throughout the day at an **average of 25.5%**.
+Note: only card payments recorded — cash tips are not captured by TLC.
+
+### Payment Type Breakdown
+![Payment Types](results/charts/5_payment_types.png)
+**80.5% of trips paid by credit card** (2.4M trips).
+Only 17.8% paid in cash (532k trips).
+
+## Key Findings
+
+- Evening rush hour (18:00) is the peak with 216k trips
+- Tuesday is unexpectedly the busiest day of the week
+- Fare pricing follows a clear formula: $3.85/mile + $5.51 base
+- The JFK flat-rate fare ($70) is clearly visible as a data pattern
+- 80% of passengers pay by card — cash is becoming rare
+- Average tip percentage is stable at ~25.5% regardless of time of day
+
+## License
+
+MIT
